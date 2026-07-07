@@ -9,7 +9,7 @@ interface Props {
   questao: Questao;
   numeroGlobal: number; // 1-based
   resposta: Resposta;
-  corrigido: boolean;
+  revelado: boolean; // se a questão já deve mostrar acerto/erro e o gabarito
   theme: Theme;
   onResponder: (valor: number | boolean) => void;
 }
@@ -23,14 +23,14 @@ export default function QuestionCard({
   questao,
   numeroGlobal,
   resposta,
-  corrigido,
+  revelado,
   theme,
   onResponder,
 }: Props) {
   const acertou = estaCorreta(questao, resposta);
 
-  // Cor da barra lateral: tema da matéria; verde/vermelho após corrigir.
-  const barraColor = corrigido
+  // Cor da barra lateral: tema da matéria; verde/vermelho após revelar.
+  const barraColor = revelado
     ? acertou
       ? "#2E7D4F"
       : "#C13B33"
@@ -62,12 +62,12 @@ export default function QuestionCard({
           <span
             className="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 font-mono text-sm font-semibold"
             style={{
-              backgroundColor: corrigido
+              backgroundColor: revelado
                 ? acertou
                   ? "#E4F0E7"
                   : "#F7E1DF"
                 : "#EFEAE0",
-              color: corrigido ? (acertou ? "#2E7D4F" : "#C13B33") : "#4B5F63",
+              color: revelado ? (acertou ? "#2E7D4F" : "#C13B33") : "#4B5F63",
             }}
           >
             {numeroFmt}
@@ -75,7 +75,7 @@ export default function QuestionCard({
           <span className="font-mono text-[11px] uppercase tracking-widest text-soft">
             {questao.tipo === "vf" ? "Verdadeiro / Falso" : "Múltipla escolha"}
           </span>
-          {corrigido && (
+          {revelado && (
             <span
               className="ml-auto font-mono text-xs font-semibold"
               style={{ color: acertou ? "#2E7D4F" : "#C13B33" }}
@@ -101,12 +101,12 @@ export default function QuestionCard({
               "border-line bg-paper/40 hover:border-soft/50 hover:bg-paper";
             let marcadorCls = "border-line text-soft";
 
-            if (!corrigido && selecionada) {
+            if (!revelado && selecionada) {
               cls = "border-petrol bg-petrol/5";
               marcadorCls = "border-petrol bg-petrol text-white";
             }
 
-            if (corrigido) {
+            if (revelado) {
               if (estaCorretaOpcao) {
                 cls = "border-correct bg-correct-bg";
                 marcadorCls = "border-correct bg-correct text-white";
@@ -125,17 +125,21 @@ export default function QuestionCard({
               <li key={i}>
                 <button
                   type="button"
-                  disabled={corrigido}
+                  disabled={revelado}
                   aria-pressed={selecionada}
                   onClick={() => onResponder(op.valor)}
                   className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${cls} ${
-                    corrigido ? "cursor-default" : "cursor-pointer"
+                    revelado ? "cursor-default" : "cursor-pointer"
                   }`}
                 >
                   <span
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${marcadorCls}`}
                   >
-                    {questao.tipo === "mc" ? letra : selecionada || (corrigido && estaCorretaOpcao) ? "•" : ""}
+                    {questao.tipo === "mc"
+                      ? letra
+                      : selecionada || (revelado && estaCorretaOpcao)
+                      ? "•"
+                      : ""}
                   </span>
                   <span className="text-sm sm:text-[15px] leading-relaxed text-ink">
                     {op.label}
@@ -146,8 +150,8 @@ export default function QuestionCard({
           })}
         </ul>
 
-        {/* explicação (após corrigir) */}
-        {corrigido && (
+        {/* explicação (após revelar) */}
+        {revelado && (
           <div
             className="mt-4 rounded-xl border px-4 py-3 text-sm leading-relaxed"
             style={{

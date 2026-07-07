@@ -9,6 +9,7 @@ import QuestionCard from "./QuestionCard";
 import ResultPanel, { BreakdownItem } from "./ResultPanel";
 
 type Resposta = number | boolean;
+type Modo = "instant" | "batch";
 
 interface FlatItem {
   questao: Questao;
@@ -36,6 +37,7 @@ export default function Quiz() {
     return { itens: flat, total: n, totalMaterias: materias.length };
   }, []);
 
+  const [modo, setModo] = useState<Modo>("instant");
   const [respostas, setRespostas] = useState<Record<string, Resposta>>({});
   const [corrigido, setCorrigido] = useState(false);
   const [materiaAtual, setMateriaAtual] = useState(0);
@@ -48,11 +50,22 @@ export default function Quiz() {
 
   const registrarResposta = useCallback(
     (id: string, valor: Resposta) => {
-      if (corrigido) return;
-      setRespostas((prev) => ({ ...prev, [id]: valor }));
+      setRespostas((prev) => {
+        if (corrigido) return prev;
+        // No modo "na hora", cada questão trava após a primeira resposta.
+        if (modo === "instant" && prev[id] !== undefined) return prev;
+        return { ...prev, [id]: valor };
+      });
     },
-    [corrigido]
+    [corrigido, modo]
   );
+
+  const trocarModo = (novo: Modo) => {
+    if (novo === modo) return;
+    setModo(novo);
+    setRespostas({});
+    setCorrigido(false);
+  };
 
   // Scroll-spy: atualiza a matéria atual conforme a questão visível no topo.
   useEffect(() => {
@@ -60,9 +73,7 @@ export default function Quiz() {
       (entries) => {
         const visiveis = entries
           .filter((e) => e.isIntersecting)
-          .sort(
-            (a, b) => a.boundingClientRect.top - b.boundingClientRect.top
-          );
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         if (visiveis.length > 0) {
           const mi = Number(
             (visiveis[0].target as HTMLElement).dataset.materia
@@ -103,7 +114,7 @@ export default function Quiz() {
     });
   };
 
-  // Cálculo do resultado
+  // Cálculo do resultado (também serve de placar parcial no modo "na hora")
   const { acertos, breakdown } = useMemo(() => {
     let ac = 0;
     const bd: BreakdownItem[] = materias.map((m) => ({
@@ -125,6 +136,12 @@ export default function Quiz() {
 
   const materiaAtualObj = materias[materiaAtual];
   const pctProgresso = total > 0 ? (respondidas / total) * 100 : 0;
+  const pctParcial =
+    respondidas > 0 ? Math.round((acertos / respondidas) * 100) : 0;
+
+  // O painel de resultado final aparece ao concluir tudo (ou ao corrigir no fim).
+  const mostrarResultado =
+    corrigido || (modo === "instant" && todasRespondidas);
 
   return (
     <div className="min-h-screen pb-32">
@@ -137,17 +154,58 @@ export default function Quiz() {
           Revisão — Fundamentos de Enfermagem
         </h1>
         <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-soft">
-          Responda todas as questões e clique em{" "}
-          <span className="font-semibold text-ink">Corrigir prova</span> para
-          ver sua nota e o gabarito comentado por questão. Nível superior.
+          Escolha o modo de correção abaixo, responda as questões e confira o
+          gabarito comentado. Nível superior.
         </p>
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-line bg-card px-3 py-1 font-mono text-xs text-soft">
             {totalMaterias} matérias
           </span>
           <span className="rounded-full border border-line bg-card px-3 py-1 font-mono text-xs text-soft">
             {total} questões
           </span>
+        </div>
+
+        {/* seletor de modo de correção */}
+        <div className="mt-5">
+          <p className="mb-2 font-mono text-[11px] uppercase tracking-widest text-soft">
+            Modo de correção
+          </p>
+          <div
+            role="group"
+            aria-label="Modo de correção"
+            className="inline-flex rounded-xl border border-line bg-card p-1"
+          >
+            <button
+              type="button"
+              onClick={() => trocarModo("instant")}
+              aria-pressed={modo === "instant"}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                modo === "instant"
+                  ? "bg-petrol text-white"
+                  : "text-soft hover:text-ink"
+              }`}
+            >
+              Corrigir na hora
+            </button>
+            <button
+              type="button"
+              onClick={() => trocarModo("batch")}
+              aria-pressed={modo === "batch"}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                modo === "batch"
+                  ? "bg-petrol text-white"
+                  : "text-soft hover:text-ink"
+              }`}
+            >
+              Corrigir no final
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-soft">
+            {modo === "instant"
+              ? "Cada questão mostra o gabarito assim que você responde — pode parar quando quiser."
+              : "As questões só são corrigidas depois que você responder todas e clicar em Corrigir prova."}
+          </p>
         </div>
       </header>
 
@@ -165,6 +223,11 @@ export default function Quiz() {
             </span>
           </div>
           <span className="ml-auto shrink-0 font-mono text-xs text-soft">
+            {modo === "instant" && respondidas > 0 && (
+              <span className="mr-2 text-correct">
+                {acertos}/{respondidas} ✓
+              </span>
+            )}
             {respondidas}/{total}
           </span>
         </div>
@@ -180,6 +243,10 @@ export default function Quiz() {
       <main className="mx-auto mt-8 max-w-3xl space-y-5 px-4">
         {itens.map((item) => {
           const theme = themeFor(item.materiaIndex);
+          const revelado =
+            modo === "instant"
+              ? respostas[item.questao.id] !== undefined
+              : corrigido;
           return (
             <div key={item.questao.id} className="space-y-5">
               {item.primeiraDaMateria && (
@@ -204,7 +271,7 @@ export default function Quiz() {
                   questao={item.questao}
                   numeroGlobal={item.numeroGlobal}
                   resposta={respostas[item.questao.id]}
-                  corrigido={corrigido}
+                  revelado={revelado}
                   theme={theme}
                   onResponder={(valor) =>
                     registrarResposta(item.questao.id, valor)
@@ -216,7 +283,7 @@ export default function Quiz() {
         })}
 
         {/* ============ RESULTADO ============ */}
-        {corrigido && (
+        {mostrarResultado && (
           <div className="pt-6">
             <ResultPanel
               ref={resultRef}
@@ -232,7 +299,37 @@ export default function Quiz() {
       {/* ============ BARRA FIXA INFERIOR ============ */}
       <div className="fixed bottom-0 left-0 z-30 w-full border-t border-line bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-3">
-          {!corrigido ? (
+          {modo === "instant" ? (
+            <>
+              <span className="text-sm text-soft">
+                {respondidas > 0 ? (
+                  <>
+                    Placar:{" "}
+                    <span className="font-mono font-semibold text-ink">
+                      {acertos}/{respondidas}
+                    </span>{" "}
+                    <span className="text-soft">({pctParcial}%)</span>
+                    {todasRespondidas && (
+                      <span className="ml-2 font-medium text-correct">
+                        · concluído!
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span>Responda uma questão para ver a correção na hora.</span>
+                )}
+              </span>
+              {respondidas > 0 && (
+                <button
+                  type="button"
+                  onClick={refazer}
+                  className="ml-auto rounded-xl border border-petrol px-6 py-2.5 font-semibold text-petrol transition-colors hover:bg-petrol hover:text-white"
+                >
+                  Recomeçar
+                </button>
+              )}
+            </>
+          ) : !corrigido ? (
             <>
               <span className="text-sm text-soft">
                 {todasRespondidas ? (
